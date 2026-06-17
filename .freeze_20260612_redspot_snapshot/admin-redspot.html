@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>小红点后台 · 每日处理记录</title>
+<script src="version-guard.js"></script>
+<script src="auth-guard.js?v=20260612d"></script>
+<script src="data/top80_effective_metrics.js?v=20260612d"></script>
+<script src="https://static.cloudbase.net/cloudbase-js-sdk/latest/cloudbase.full.js"></script>
+<script src="cloud_sync.js?v=20260612d"></script>
+<style>
+  :root{--bg:#f5f7fb;--card:#fff;--line:#e5e9f0;--text:#0f172a;--muted:#64748b;--blue:#2563eb;--green:#16a34a;--red:#dc2626;--orange:#d97706;--purple:#7c3aed;}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;}
+  .wrap{max-width:1380px;margin:0 auto;padding:18px 22px 48px;}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px;}
+  .title h1{font-size:22px;margin:0 0 4px;font-weight:800}.title p{margin:0;color:var(--muted);font-size:13px}.ops{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
+  input,button,select{font:inherit} input[type=date]{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;color:var(--text)}
+  .btn{border:0;border-radius:10px;background:var(--blue);color:#fff;padding:9px 14px;font-weight:700;cursor:pointer}.btn.secondary{background:#fff;color:var(--blue);border:1px solid #bfdbfe}.btn:disabled{opacity:.45;cursor:not-allowed}
+  .gate{background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;text-align:center;box-shadow:0 8px 24px rgba(15,23,42,.05);}.gate h2{margin:0 0 8px}.gate p{color:var(--muted);margin:0 0 14px;}
+  .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 4px 14px rgba(15,23,42,.04)}
+  .metric .k{color:var(--muted);font-size:12px;margin-bottom:6px}.metric .v{font-size:28px;font-weight:900}.metric .sub{font-size:12px;color:var(--muted);margin-top:4px}.blue{color:var(--blue)}.green{color:var(--green)}.red{color:var(--red)}.orange{color:var(--orange)}
+  .section{background:#fff;border:1px solid var(--line);border-radius:16px;margin-bottom:14px;overflow:hidden;box-shadow:0 4px 14px rgba(15,23,42,.04)}.section-h{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--line)}.section-h h2{font-size:15px;margin:0;font-weight:800}.hint{font-size:12px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #eef2f7;padding:10px 12px;text-align:left;vertical-align:top}th{font-size:12px;color:#475569;background:#f8fafc;font-weight:800}td{font-size:13px}.num{text-align:right}.nowrap{white-space:nowrap}.muted{color:var(--muted)}
+  .bar{height:7px;border-radius:999px;background:#e5e7eb;overflow:hidden;min-width:90px}.fill{height:100%;background:linear-gradient(90deg,#2563eb,#10b981);border-radius:999px}.tag{display:inline-flex;align-items:center;border-radius:999px;padding:3px 8px;font-size:12px;font-weight:800}.tag.done{background:#dcfce7;color:#166534}.tag.undo{background:#fee2e2;color:#991b1b}.tag.info{background:#eff6ff;color:#1d4ed8}.tag.warn{background:#fff7ed;color:#9a3412}
+  .split{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}.empty{padding:20px;text-align:center;color:var(--muted)}.list{padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px}.pill{background:#f8fafc;border:1px solid #e2e8f0;border-radius:999px;padding:6px 10px;font-size:12px}.danger-row{background:#fff7f7}
+  @media(max-width:980px){.grid{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}.ops{justify-content:flex-start}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="title">
+      <h1>小红点后台 · 每日处理记录</h1>
+      <p>销售前端只保留当前看板；处理流水、完成进度、标签分布、撤回记录仅管理员可见。</p>
+    </div>
+    <div class="ops">
+      <input type="date" id="dateKey" />
+      <button class="btn" id="btnLoad">刷新后台数据</button>
+      <button class="btn secondary" id="btnExport">导出 CSV</button>
+    </div>
+  </div>
+
+  <div id="gate" class="gate">
+    <h2>正在校验管理员权限</h2>
+    <p>请先通过右上角云端登录。只有管理员账号可查看本后台。</p>
+    <button class="btn" id="btnLogin">登录云端</button>
+  </div>
+
+  <div id="app" style="display:none;">
+    <div class="grid">
+      <div class="card metric"><div class="k">今日任务池</div><div class="v blue" id="mTotal">0</div><div class="sub">头部掉量客户</div></div>
+      <div class="card metric"><div class="k">已处理</div><div class="v green" id="mDone">0</div><div class="sub" id="mDoneSub">完成率 0%</div></div>
+      <div class="card metric"><div class="k">待处理</div><div class="v red" id="mPending">0</div><div class="sub">按当天最新状态</div></div>
+      <div class="card metric"><div class="k">今日操作流水</div><div class="v orange" id="mEvents">0</div><div class="sub">done / undo / 备注动作</div></div>
+    </div>
+
+    <div class="section">
+      <div class="section-h"><h2>销售完成进度</h2><span class="hint">分母来自当日头部掉量客户池，分子按 redspot_progress 当天最新状态计算</span></div>
+      <table><thead><tr><th>销售</th><th class="num">任务数</th><th class="num">已处理</th><th class="num">待处理</th><th>完成率</th><th>未处理客户</th></tr></thead><tbody id="salesBody"></tbody></table>
+    </div>
+
+    <div class="split">
+      <div class="section">
+        <div class="section-h"><h2>处理流水</h2><span class="hint">每次点击都留痕，最新状态不覆盖历史动作</span></div>
+        <table><thead><tr><th>时间</th><th>销售</th><th>客户</th><th>动作</th><th>标签/备注</th></tr></thead><tbody id="eventsBody"></tbody></table>
+      </div>
+      <div>
+        <div class="section">
+          <div class="section-h"><h2>处理标签分布</h2><span class="hint">按最新 done 记录统计</span></div>
+          <div id="tagList" class="list"></div>
+        </div>
+        <div class="section">
+          <div class="section-h"><h2>撤回记录</h2><span class="hint">用于排查反复处理/误点</span></div>
+          <table><thead><tr><th>时间</th><th>销售</th><th>客户</th></tr></thead><tbody id="undoBody"></tbody></table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  "use strict";
+  var SALES = ["brownfan","lijunwu","Jonzhu","kaikaigenli","kinsleyjin","ruilingzhan","yvaineechen"];
+  var lastCsvRows = [];
+  function $(id){ return document.getElementById(id); }
+  function todayKey(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+  function fmtTime(ts){ if(!ts) return "—"; var d=new Date(Number(ts)); if(String(d)==="Invalid Date") return "—"; return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+":"+String(d.getSeconds()).padStart(2,"0"); }
+  function esc(s){ return String(s==null?"":s).replace(/[&<>\"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
+  function parseNote(r){
+    var out = { tag: r.tag || "", note: r.remark || "" };
+    if(r.note && String(r.note).charAt(0)==="{"){
+      try { var p=JSON.parse(r.note); out.tag = out.tag || p.tag || ""; out.note = out.note || p.note || ""; } catch(e){}
+    }
+    return out;
+  }
+  function parsePctRate(v){ if(v==null) return null; var s=String(v).replace("%","").replace("+","").trim(); if(!s || s==="~" || s==="—") return null; var n=Number(s); return Number.isFinite(n)?n:null; }
+  function statusOfRow(row){
+    var cost=parsePctRate(row.costRate), roi=parsePctRate(row.roiRate), creative=parsePctRate(row.creativeRate);
+    if(String(row.matchStatus||"").indexOf("无投放")>=0) return "alarm";
+    if((cost!==null&&cost<=-0.20)||(roi!==null&&roi<=-0.30)) return "alarm";
+    if((cost!==null&&cost<=-0.10)||(roi!==null&&roi<=-0.15)||(creative!==null&&creative<=-0.20)) return "focus";
+    return "stable";
+  }
+  function targetRows(){ return (Array.isArray(window.__TOP80_EFFECTIVE_METRICS__)?window.__TOP80_EFFECTIVE_METRICS__:[]).filter(function(r){ var s=statusOfRow(r); return s==="alarm" || s==="focus"; }); }
+  function cloudDb(){ if(!window.cloudbase || !window.cloud || !window.cloud.envId) return null; return window.cloudbase.init({env:window.cloud.envId}).database(); }
+  function isLoggedIn(){ return window.cloud && window.cloud.isLoggedIn && window.cloud.isLoggedIn(); }
+  function isAdmin(){ return isLoggedIn() && window.cloud.isAdmin && window.cloud.isAdmin(); }
+  function showGate(title, msg, canLogin){ $("gate").style.display="block"; $("app").style.display="none"; $("gate").querySelector("h2").textContent=title; $("gate").querySelector("p").textContent=msg; $("btnLogin").style.display=canLogin?"inline-block":"none"; }
+  function showApp(){ $("gate").style.display="none"; $("app").style.display="block"; }
+  async function queryColl(coll, dateKey){
+    var db=cloudDb(); if(!db) return [];
+    var res = await db.collection(coll).where({dateKey:dateKey}).orderBy("ts","desc").limit(1000).get();
+    return (res && res.data) || [];
+  }
+  async function load(){
+    if(!isLoggedIn()){ showGate("请先登录云端", "登录后会继续校验管理员权限。", true); return; }
+    if(!isAdmin()){ showGate("无管理员权限", "该后台仅管理员可见。销售前端仍使用当前小红点看板。", false); return; }
+    showApp();
+    var dateKey = $("dateKey").value || todayKey();
+    $("btnLoad").disabled = true; $("btnLoad").textContent = "读取中...";
+    try{
+      var rows = await queryColl("redspot_progress", dateKey);
+      var opRows = [];
+      try { opRows = await queryColl("operation_records", dateKey); } catch(e) { opRows = []; }
+      render(dateKey, rows, opRows);
+    }catch(e){
+      alert("后台数据读取失败：" + (e && e.message ? e.message : e));
+    }finally{
+      $("btnLoad").disabled = false; $("btnLoad").textContent = "刷新后台数据";
+    }
+  }
+  function render(dateKey, rows, opRows){
+    lastCsvRows = [];
+    var targets = targetRows();
+    var latest = new Map();
+    rows.filter(function(r){ return r.taskKey && r.taskKey.indexOf("mobile:")===0 && r.note!=="one-shot-reset-1316"; }).forEach(function(r){ if(!latest.has(r.taskKey)) latest.set(r.taskKey, r); });
+    var latestByName = new Map(); latest.forEach(function(r,k){ latestByName.set(k.replace(/^mobile:/,""), r); });
+    var total = targets.length;
+    var done = targets.filter(function(r){ var st=latestByName.get(r.name); return st && st.status==="done"; }).length;
+    var pending = total - done;
+    var rate = total ? Math.round(done/total*100) : 100;
+    $("mTotal").textContent = total; $("mDone").textContent = done; $("mPending").textContent = pending; $("mEvents").textContent = rows.filter(function(r){ return r.taskKey && r.taskKey.indexOf("mobile:")===0; }).length;
+    $("mDoneSub").textContent = "完成率 " + rate + "%";
+    var salesHtml = SALES.map(function(s){
+      var scope = targets.filter(function(r){ return r.sale===s; });
+      var d = scope.filter(function(r){ var st=latestByName.get(r.name); return st && st.status==="done"; }).length;
+      var p = scope.length - d;
+      var pct = scope.length ? Math.round(d/scope.length*100) : 100;
+      var undone = scope.filter(function(r){ var st=latestByName.get(r.name); return !(st && st.status==="done"); }).map(function(r){ return r.name; });
+      lastCsvRows.push([dateKey,s,scope.length,d,p,pct+"%",undone.join(";")]);
+      return "<tr><td class=\"nowrap\"><b>"+esc(s)+"</b></td><td class=\"num\">"+scope.length+"</td><td class=\"num green\">"+d+"</td><td class=\"num red\">"+p+"</td><td><div class=\"bar\"><div class=\"fill\" style=\"width:"+pct+"%\"></div></div><div class=\"muted\">"+pct+"%</div></td><td>"+(undone.length?esc(undone.join("、")):"<span class=\"green\">全部完成</span>")+"</td></tr>";
+    }).join("");
+    $("salesBody").innerHTML = salesHtml || "<tr><td colspan=\"6\" class=\"empty\">暂无销售任务</td></tr>";
+    var tagCount = new Map();
+    targets.forEach(function(r){ var st=latestByName.get(r.name); if(st && st.status==="done"){ var n=parseNote(st); var tag=n.tag || "未填标签"; tagCount.set(tag,(tagCount.get(tag)||0)+1); } });
+    var tagHtml = Array.from(tagCount.entries()).sort(function(a,b){return b[1]-a[1];}).map(function(x){ return "<span class=\"pill\">"+esc(x[0])+"：<b>"+x[1]+"</b></span>"; }).join("");
+    $("tagList").innerHTML = tagHtml || "<div class=\"empty\">暂无已处理标签</div>";
+    var eventRows = rows.filter(function(r){ return r.taskKey && r.taskKey.indexOf("mobile:")===0; });
+    $("eventsBody").innerHTML = eventRows.slice(0,120).map(function(r){ var n=parseNote(r); var action = r.status==="done" ? "已处理" : "撤回"; var tagCls = r.status==="done" ? "done" : "undo"; return "<tr"+(r.status==="undo"?" class=\"danger-row\"":"")+"><td class=\"nowrap\">"+fmtTime(r.ts)+"</td><td>"+esc(r.salesName||"")+"</td><td>"+esc((r.taskKey||"").replace(/^mobile:/,""))+"</td><td><span class=\"tag "+tagCls+"\">"+action+"</span></td><td>"+esc(n.tag||"未填标签")+(n.note?"<div class=\"muted\">"+esc(n.note)+"</div>":"")+"</td></tr>"; }).join("") || "<tr><td colspan=\"5\" class=\"empty\">暂无处理流水</td></tr>";
+    var undoRows = eventRows.filter(function(r){ return r.status==="undo"; });
+    $("undoBody").innerHTML = undoRows.slice(0,80).map(function(r){ return "<tr><td class=\"nowrap\">"+fmtTime(r.ts)+"</td><td>"+esc(r.salesName||"")+"</td><td>"+esc((r.taskKey||"").replace(/^mobile:/,""))+"</td></tr>"; }).join("") || "<tr><td colspan=\"3\" class=\"empty\">暂无撤回记录</td></tr>";
+    if(opRows && opRows.length){ console.log("[admin-redspot] operation_records", opRows.length); }
+  }
+  function exportCsv(){
+    var header=["日期","销售","任务数","已处理","待处理","完成率","未处理客户"];
+    var rows=[header].concat(lastCsvRows);
+    var csv=rows.map(function(r){ return r.map(function(c){ return '"'+String(c==null?"":c).replace(/"/g,'""')+'"'; }).join(","); }).join("\n");
+    var blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"});
+    var url=URL.createObjectURL(blob); var a=document.createElement("a"); a.href=url; a.download="小红点后台进度_"+($("dateKey").value||todayKey())+".csv"; a.click(); URL.revokeObjectURL(url);
+  }
+  function boot(){
+    $("dateKey").value = todayKey();
+    try { if(window.cloud && window.cloud.injectToolbar) window.cloud.injectToolbar({}); } catch(e){}
+    $("btnLogin").onclick = function(){ if(window.cloud) window.cloud.showLogin(function(){ setTimeout(load, 300); }); };
+    $("btnLoad").onclick = load;
+    $("btnExport").onclick = exportCsv;
+    setTimeout(load, 700);
+    setTimeout(load, 2200);
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})();
+</script>
+</body>
+</html>

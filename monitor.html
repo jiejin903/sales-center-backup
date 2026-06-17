@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>访问监控 · 销售作战中心</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<script src="data/monitor_session_data.js?v=20260617e"></script>
+<style>
+  :root {
+    --bg: #f4f6fb; --panel: #ffffff; --panel-2: #f8fafc; --line: #e8edf5;
+    --ink: #1f2937; --muted: #8b95a7; --blue: #2563eb; --green: #10b981;
+    --amber: #f59e0b; --red: #ef4444; --shadow: 0 1px 3px rgba(16,24,40,.04), 0 8px 24px rgba(16,24,40,.05);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--ink); padding: 22px; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  .page { max-width: 1240px; margin: 0 auto; width: 100%; }
+
+  /* ===== 顶栏 ===== */
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand .logo { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #2563eb, #10b981); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 20px; }
+  .brand h1 { font-size: 19px; font-weight: 850; letter-spacing: .3px; }
+  .brand .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .data-pill { font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; box-shadow: var(--shadow); }
+
+  /* ===== 视角 Tab ===== */
+  .view-tabs { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 5px; box-shadow: var(--shadow); margin-bottom: 16px; }
+  .view-tab { border: none; background: transparent; color: var(--muted); font-size: 14px; font-weight: 700; padding: 9px 22px; border-radius: 10px; cursor: pointer; transition: all .18s; display: flex; align-items: center; gap: 7px; }
+  .view-tab.active { background: linear-gradient(135deg, #2563eb, #3b82f6); color: #fff; box-shadow: 0 4px 12px rgba(37,99,235,.28); }
+
+  /* ===== 工具条 ===== */
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; box-shadow: var(--shadow); margin-bottom: 16px; }
+  .toolbar-label { font-size: 12px; color: var(--muted); font-weight: 700; margin-right: 4px; }
+  .tw-btn { border: 1px solid var(--line); background: var(--panel-2); color: #475569; font-size: 13px; padding: 7px 15px; border-radius: 9px; cursor: pointer; transition: all .15s; }
+  .tw-btn:hover { border-color: #c7d2fe; }
+  .tw-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .custom-range { display: none; align-items: center; gap: 6px; }
+  .custom-range input { border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 13px; }
+  .apply-btn, .refresh-btn { border: none; background: var(--green); color: #fff; font-size: 13px; padding: 7px 15px; border-radius: 9px; cursor: pointer; }
+  .refresh-btn { background: #334155; margin-left: auto; }
+  .sale-select { border: 1px solid var(--line); border-radius: 9px; padding: 7px 14px; font-size: 14px; font-weight: 700; color: var(--ink); background: var(--panel-2); cursor: pointer; min-width: 200px; }
+  .scope-tabs { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .scope-tab { border: none; background: transparent; color: var(--muted); font-size: 13px; font-weight: 700; padding: 7px 18px; border-radius: 7px; cursor: pointer; transition: all .15s; }
+  .scope-tab.active { background: var(--green); color: #fff; }
+
+  /* ===== KPI ===== */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }
+  .kpi-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; box-shadow: var(--shadow); position: relative; overflow: hidden; }
+  .kpi-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--blue); }
+  .kpi-card.green::before { background: var(--green); }
+  .kpi-card.amber::before { background: var(--amber); }
+  .kpi-card.violet::before { background: #8b5cf6; }
+  .kpi-label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .kpi-value { font-size: 30px; font-weight: 850; margin: 6px 0 2px; letter-spacing: -.5px; }
+  .kpi-sub { font-size: 11.5px; color: var(--muted); }
+
+  /* ===== 面板 ===== */
+  .layout { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; align-items: start; }
+  .layout .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  /* 团队视角 2×2 四宫格：等宽等高 */
+  .quad-grid { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 16px; align-items: stretch; }
+  .quad-cell { display: flex; flex-direction: column; min-height: 420px; }
+  .quad-chart { flex: 1; height: auto !important; min-height: 240px; }
+  .quad-scroll { flex: 1; min-height: 0; overflow: auto; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; box-shadow: var(--shadow); min-width: 0; overflow: hidden; }
+  .panel-head { margin-bottom: 14px; }
+  .mini-tabs { display: inline-flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 3px; flex-shrink: 0; }
+  .mini-tab { border: none; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 7px; cursor: pointer; transition: all .15s; }
+  .mini-tab.active { background: var(--blue); color: #fff; }
+  .fold-btn { border: 1px solid var(--line); background: var(--panel-2); color: #475569; font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 8px; cursor: pointer; flex-shrink: 0; }
+  .panel-title { font-size: 15px; font-weight: 800; }
+  .panel-desc { color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 3px; }
+  .chart { height: 300px; width: 100%; min-width: 0; }
+  .chart.sm { height: 250px; }
+
+  /* 时段：高峰条 + 四宫格 */
+  .peak-bar { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 12px 16px; background: linear-gradient(135deg, #ecfdf5, #f0fdf4); border: 1px solid #bbf7d0; border-radius: 12px; }
+  .peak-bar .lbl { font-size: 12px; color: #15803d; font-weight: 700; }
+  .peak-bar .val { font-size: 18px; font-weight: 850; color: #166534; margin-left: auto; }
+  .hour-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
+  .hour-cell { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 10px; text-align: center; }
+  .hour-cell .lbl { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .hour-cell .val { font-size: 16px; color: var(--ink); font-weight: 850; margin-top: 5px; }
+  .hour-cell .pct { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  @media (max-width: 520px) { .hour-grid { grid-template-columns: repeat(2, 1fr); } }
+  #pHourSummary .hour-grid { grid-template-columns: repeat(2, 1fr); } /* 个人视角在窄右栏，2列防挤 */
+
+  /* 活跃榜 */
+  .rank-head { display: grid; grid-template-columns: 110px 1fr 126px; gap: 10px; padding-bottom: 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .rank-head span { font-size: 12px; color: var(--muted); font-weight: 700; }
+  .rank-head span:last-child { text-align: right; }
+  .rank-row { display: grid; grid-template-columns: 110px 1fr 126px; gap: 10px; align-items: center; padding: 7px 0; cursor: pointer; border-radius: 8px; transition: background .15s; }
+  .rank-row:hover { background: var(--panel-2); }
+  .rank-row .name { font-weight: 800; font-size: 14px; padding-left: 4px; }
+  .bar-wrap { position: relative; height: 9px; background: #eef2f8; border-radius: 999px; overflow: hidden; }
+  .bar { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; }
+  .bar.good { background: var(--green); } .bar.warn { background: var(--amber); } .bar.danger { background: var(--red); }
+  .min-text { text-align: right; font-weight: 850; font-size: 13px; white-space: nowrap; padding-right: 4px; }
+
+  /* 热力 */
+  .heatmap { overflow-x: auto; max-width: 100%; }
+  .heat-grid { display: grid; gap: 4px; }
+  .heat-head, .heat-date { font-size: 12px; font-weight: 700; display: flex; align-items: center; white-space: nowrap; }
+  .heat-head { color: var(--muted); justify-content: center; padding-bottom: 2px; }
+  .heat-date { padding-right: 6px; }
+  .heat-cell { height: 38px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #1f2937; white-space: nowrap; }
+
+  /* 表格 */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 700; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); position: sticky; top: 0; }
+  td { padding: 11px 12px; border-bottom: 1px solid #f1f5f9; color: var(--ink); font-size: 13px; }
+  tbody tr:hover { background: var(--panel-2); }
+  .rtx { font-weight: 800; }
+  .muted { color: var(--muted); }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .badge.good { background: #dcfce7; color: #15803d; } .badge.warn { background: #fef3c7; color: #b45309; } .badge.danger { background: #fee2e2; color: #b91c1c; } .badge.low { background: #e2e8f0; color: #64748b; }
+  .badge.online { background: #dcfce7; color: #15803d; } .badge.offline { background: #f1f5f9; color: #94a3b8; }
+  .empty { color: var(--muted); text-align: center; padding: 48px; }
+
+  /* 个人视角名片 */
+  .person-card { display: flex; align-items: center; gap: 16px; }
+  .person-avatar { width: 56px; height: 56px; border-radius: 16px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 24px; font-weight: 850; }
+  .person-meta h2 { font-size: 20px; font-weight: 850; }
+  .person-meta p { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+
+  .hidden { display: none !important; }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } .quad-grid { grid-template-columns: 1fr; grid-auto-rows: auto; } .quad-cell { min-height: 360px; } .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 600px) { body { padding: 14px; } .kpi-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">📊</div>
+      <div>
+        <h1>访问监控 · 销售作战中心</h1>
+        <div class="sub">有效使用时长口径 · 单次访问封顶30分（防挂机）</div>
+      </div>
+    </div>
+    <span class="data-pill" id="dataPill">数据：-</span>
+  </div>
+
+  <div class="view-tabs">
+    <button class="view-tab active" data-view="team" onclick="switchView('team')">👥 团队视角</button>
+    <button class="view-tab" data-view="person" onclick="switchView('person')">👤 个人视角</button>
+  </div>
+
+  <div class="toolbar">
+    <span class="toolbar-label">时间窗口</span>
+    <button class="tw-btn" data-range="today" onclick="selectRange('today')">最新日</button>
+    <button class="tw-btn active" data-range="7d" onclick="selectRange('7d')">近7天</button>
+    <button class="tw-btn" data-range="30d" onclick="selectRange('30d')">近30天</button>
+    <button class="tw-btn" data-range="custom" onclick="selectRange('custom')">自定义</button>
+    <div class="custom-range" id="customRange">
+      <input type="date" id="startDate" /><span>至</span><input type="date" id="endDate" />
+      <button class="apply-btn" onclick="applyCustomRange()">确定</button>
+    </div>
+    <select class="sale-select hidden" id="saleSelect" onchange="onSaleChange()"></select>
+    <button class="refresh-btn" onclick="loadAll()">刷新</button>
+  </div>
+
+  <!-- ============ 团队视角 ============ -->
+  <div id="teamView">
+    <div class="scope-tabs">
+      <button class="scope-tab active" data-scope="all" onclick="switchScope('all')">全员</button>
+      <button class="scope-tab" data-scope="noadmin" onclick="switchScope('noadmin')">剔除管理员</button>
+    </div>
+    <section class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">访问销售数</div><div class="kpi-value" id="tUsers">-</div><div class="kpi-sub" id="tRange">窗口内有记录的销售</div></div>
+      <div class="kpi-card green"><div class="kpi-label">人均访问次数</div><div class="kpi-value" id="tSessions">-</div><div class="kpi-sub">按窗口自然日折算</div></div>
+      <div class="kpi-card amber"><div class="kpi-label">人均使用时长</div><div class="kpi-value" id="tAvg">-</div><div class="kpi-sub">按登录天数折算</div></div>
+      <div class="kpi-card violet"><div class="kpi-label">窗口人均时长</div><div class="kpi-value" id="tTotal">-</div><div class="kpi-sub">按窗口自然日折算</div></div>
+    </section>
+
+    <div class="quad-grid">
+      <section class="panel quad-cell">
+        <div class="panel-head"><div class="panel-title">每日趋势</div><div class="panel-desc">绿柱=当日使用时长，蓝线=登录次数。</div></div>
+        <div id="tTrend" class="chart quad-chart"></div>
+      </section>
+      <section class="panel quad-cell">
+        <div class="panel-head"><div class="panel-title">销售活跃榜</div><div class="panel-desc">按“人均xxx/天”降序，点名字查看个人明细。</div></div>
+        <div class="rank-head"><span>销售</span><span></span><span>人均/天</span></div>
+        <div class="quad-scroll" id="tRanking"></div>
+      </section>
+      <section class="panel quad-cell">
+        <div class="panel-head"><div class="panel-title">销售 × 日期热力矩阵</div><div class="panel-desc">每行一个销售、每列一天，单元格为当天使用时长，颜色越深时长越高。</div></div>
+        <div class="heatmap quad-scroll" id="tHeatmap"></div>
+      </section>
+      <section class="panel quad-cell">
+        <div class="panel-head"><div class="panel-title">团队登录时段分析</div><div class="panel-desc">按各小时(0~23点)的登录次数汇总，看团队集中在什么时段打开看板。</div></div>
+        <div id="tHour" class="chart quad-chart"></div>
+        <div class="hour-summary" id="tHourSummary"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ============ 个人视角 ============ -->
+  <div id="personView" class="hidden">
+    <section class="panel" style="margin-bottom:16px;">
+      <div class="person-card">
+        <div class="person-avatar" id="pAvatar">-</div>
+        <div class="person-meta"><h2 id="pName">-</h2><p id="pRangeText">-</p></div>
+      </div>
+    </section>
+
+    <section class="kpi-grid">
+      <div class="kpi-card amber"><div class="kpi-label">人均使用时长</div><div class="kpi-value" id="pAvg">-</div><div class="kpi-sub">按登录天数折算</div></div>
+      <div class="kpi-card green"><div class="kpi-label">登录天数</div><div class="kpi-value" id="pDays">-</div><div class="kpi-sub">窗口内有访问的天数</div></div>
+      <div class="kpi-card"><div class="kpi-label">人均访问次数</div><div class="kpi-value" id="pSessions">-</div><div class="kpi-sub">按窗口自然日折算</div></div>
+      <div class="kpi-card violet"><div class="kpi-label">最活跃时段</div><div class="kpi-value" id="pPeak">-</div><div class="kpi-sub">登录次数最高的小时</div></div>
+    </section>
+
+    <div class="layout">
+      <div class="col">
+        <section class="panel">
+          <div class="panel-head"><div class="panel-title">每日趋势</div><div class="panel-desc">绿柱=该销售使用时长，蓝线=登录次数。</div></div>
+          <div id="pTrend" class="chart"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;" onclick="togglePTable()">
+            <div><div class="panel-title">访问明细</div><div class="panel-desc">该销售的 session 粒度记录。</div></div>
+            <button class="fold-btn" id="pTableFoldBtn">展开 ▾</button>
+          </div>
+          <div class="table-wrap hidden" id="pTable"></div>
+        </section>
+      </div>
+      <div class="col">
+        <section class="panel">
+          <div class="panel-head"><div class="panel-title">个人登录时段</div><div class="panel-desc">该销售各小时登录次数分布。</div></div>
+          <div id="pHour" class="chart sm"></div>
+          <div class="hour-summary" id="pHourSummary"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const SALES_NAMES = ["brownfan", "lijunwu", "jonzhu", "kaikaigenli", "kinsleyjin", "ruilingzhan", "yvaineechen", "edcchen"];
+const COLORS = { brownfan: "#2563eb", lijunwu: "#10b981", jonzhu: "#f59e0b", kaikaigenli: "#ef4444", kinsleyjin: "#8b5cf6", ruilingzhan: "#06b6d4", yvaineechen: "#ec4899", edcchen: "#64748b" };
+const ADMINS = ["kinsleyjin", "edcchen"]; // 管理员
+function isAdmin(rtx) { return ADMINS.includes(rtx); }
+function nameLabel(rtx) { return isAdmin(rtx) ? rtx + "（管理员）" : rtx; }
+let currentRange = "7d";
+let teamScope = "all"; // all=全员 | noadmin=剔除管理员
+let customStart = null, customEnd = null;
+let currentView = "team";
+let currentSale = null;
+let pTableOpen = false;      // 个人明细折叠状态
+const charts = {}; // id -> echarts instance
+
+/* ---------- 数据基础 ---------- */
+function allRows() { return Array.isArray(window.MONITOR_SESSION_DATA) ? window.MONITOR_SESSION_DATA : []; }
+function uniqueDates() { return [...new Set(allRows().map(s => s.date).filter(Boolean))].sort(); }
+function latestDate() { const d = uniqueDates(); return d.length ? d[d.length - 1] : formatDate(new Date()); }
+function parseDate(s) { const p = String(s).split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+function formatDate(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function addDays(s, n) { const d = parseDate(s); d.setDate(d.getDate() + n); return formatDate(d); }
+function getDateRange() {
+  const last = latestDate();
+  if (currentRange === "today") return [last];
+  if (currentRange === "7d") return Array.from({ length: 7 }, (_, i) => addDays(last, i - 6));
+  if (currentRange === "30d") return Array.from({ length: 30 }, (_, i) => addDays(last, i - 29));
+  if (currentRange === "custom" && customStart && customEnd) { const out = []; let c = customStart; while (c <= customEnd) { out.push(c); c = addDays(c, 1); } return out; }
+  return [last];
+}
+function toNum(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
+function hasReal(s) { return s.activeDurationSec !== undefined && s.activeDurationSec !== null && s.activeDurationSec !== ""; }
+const SESSION_CAP_SEC = 1800; // 单次 session 封顶 30 分钟（防单次挂机爆表；每天不再封顶）
+function sessionSec(s) {
+  // 口径(2026-06-14 子青拍板)：优先 activeDurationSec(写入端心跳累加, 已扣>~2分无操作)，
+  // 旧数据回退 estimatedDurationSec / duration / (lastActivityTime-loginTime)。保留单次30分封顶，每天不封顶。
+  let v;
+  if (hasReal(s)) v = Math.max(0, toNum(s.activeDurationSec));
+  else if (s.estimatedDurationSec !== undefined && s.estimatedDurationSec !== null && s.estimatedDurationSec !== "") v = Math.max(0, toNum(s.estimatedDurationSec));
+  else if (toNum(s.duration) > 0) v = toNum(s.duration);
+  else if (s.lastActivityTime && s.loginTime) v = Math.max(0, Math.round((toNum(s.lastActivityTime) - toNum(s.loginTime)) / 1000));
+  else v = 0;
+  return Math.min(v, SESSION_CAP_SEC);
+}
+// 时长格式(2026-06-14 子青拍板)：≥60分 → X.X小时(1位小数)；<60分 → X分钟(整数)
+function formatMin(sec) {
+  sec = toNum(sec); if (sec <= 0) return "0分钟";
+  const min = sec / 60;
+  return min >= 60 ? (min / 60).toFixed(1) + "小时" : Math.round(min) + "分钟";
+}
+function formatDuration(sec) { return formatMin(sec); }
+function formatHourPerDay(sec) { sec = Math.max(0, toNum(sec)); return "人均" + (sec / 3600).toFixed(1) + "小时/天"; }
+function formatCountPerDay(count) { count = Math.max(0, toNum(count)); return "人均" + count.toFixed(1) + "次/天"; }
+// 一组秒值统一选单位：任一 >=60分 用小时(轴值1位小数)，否则用分钟(整数)。返回 {unit, vals, axisName}
+function unitOfSecArray(secArr) {
+  const useHour = secArr.some(s => toNum(s) >= 3600);
+  return {
+    unit: useHour ? "小时" : "分钟",
+    axisName: useHour ? "小时" : "分钟",
+    vals: secArr.map(s => useHour ? +(toNum(s) / 3600).toFixed(1) : Math.round(toNum(s) / 60))
+  };
+}
+function formatTime(ts) { if (!ts) return "-"; const d = new Date(toNum(ts)); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+function bucketStatus(min) {
+  if (min <= 0) return { text: "无记录", cls: "low" };
+  if (min < 30) return { text: "偏低", cls: "warn" };
+  if (min <= 60) return { text: "合理", cls: "good" };
+  return { text: "偏高", cls: "danger" };
+}
+function getChart(id) { if (!charts[id]) charts[id] = echarts.init(document.getElementById(id)); return charts[id]; }
+function rangeLabel() { const d = getDateRange(); return d[0] + (d.length > 1 ? " ~ " + d[d.length - 1] : ""); }
+
+/* ---------- 聚合 ---------- */
+function rowsInWindow() { const set = new Set(getDateRange()); return allRows().filter(s => set.has(s.date)); }
+function aggregate(rows) {
+  const byRtx = {};
+  rows.forEach(s => {
+    const rtx = s.rtx || "unknown";
+    if (!byRtx[rtx]) byRtx[rtx] = { rtx, sessions: 0, perDay: {} };
+    byRtx[rtx].sessions += 1;
+    byRtx[rtx].perDay[s.date] = (byRtx[rtx].perDay[s.date] || 0) + sessionSec(s);
+  });
+  const byDate = {};
+  let cappedTotalSec = 0, loginDaySum = 0;
+  Object.values(byRtx).forEach(g => {
+    let capped = 0, loginDays = 0;
+    Object.keys(g.perDay).forEach(d => {
+      const daySec = g.perDay[d]; // 本次不封顶，按实际值
+      if (daySec > 0) loginDays += 1;
+      capped += daySec;
+      if (!byDate[d]) byDate[d] = { date: d, sessions: 0, totalSec: 0 };
+      byDate[d].totalSec += daySec;
+    });
+    g.cappedTotalSec = capped; g.loginDays = loginDays;
+    g.avgSec = loginDays > 0 ? Math.round(capped / loginDays) : 0;
+    cappedTotalSec += capped; loginDaySum += loginDays;
+  });
+  rows.forEach(s => { if (byDate[s.date]) byDate[s.date].sessions += 1; });
+  const avgPerPerson = loginDaySum > 0 ? Math.round(cappedTotalSec / loginDaySum) : 0;
+  return { byRtx, byDate, cappedTotalSec, avgPerPerson };
+}
+
+/* ---------- 通用：每日趋势(时长柱+次数折线同屏) / 时段 ---------- */
+function renderTrend(id, dates, byDate) {
+  const durSec = dates.map(d => (byDate[d] && byDate[d].totalSec) || 0);
+  const u = unitOfSecArray(durSec);
+  const cnt = dates.map(d => (byDate[d] && byDate[d].sessions) || 0);
+  getChart(id).setOption({
+    tooltip: { trigger: "axis", valueFormatter: undefined },
+    legend: { data: ["使用时长", "登录次数"], top: 0, right: 0 },
+    grid: { top: 38, left: 46, right: 46, bottom: 26 },
+    xAxis: { type: "category", data: dates.map(d => d.slice(5)), axisTick: { alignWithLabel: true }, axisLine: { lineStyle: { color: "#cbd5e1" } } },
+    yAxis: [
+      { type: "value", name: u.axisName, splitLine: { lineStyle: { color: "#eef2f8" } } },
+      { type: "value", name: "次数", splitLine: { show: false } }
+    ],
+    series: [
+      { name: "使用时长", type: "bar", data: u.vals, barMaxWidth: 34, itemStyle: { color: "#10b981", borderRadius: [4, 4, 0, 0] }, tooltip: { valueFormatter: v => v + u.unit } },
+      { name: "登录次数", type: "line", yAxisIndex: 1, smooth: true, data: cnt, symbolSize: 7, itemStyle: { color: "#2563eb" }, lineStyle: { width: 2 }, tooltip: { valueFormatter: v => v + "次" } }
+    ]
+  }, true);
+}
+function hourStats(rows) {
+  // 按 loginTime 所在小时统计登录次数（一次登录=一个精确时间点，无跨小时分摊问题）
+  const byHour = Array(24).fill(0);
+  rows.forEach(s => { const t = toNum(s.loginTime); if (!t) return; byHour[new Date(t).getHours()] += 1; });
+  return byHour;
+}
+function renderHour(chartId, summaryId, rows) {
+  const byHour = hourStats(rows); // 各小时登录次数
+  const maxN = Math.max(1, ...byHour);
+  // 按次数高低着色：越多越绿(深绿)，越少越浅灰绿
+  function barColor(n) {
+    if (n <= 0) return "#eef2f8";
+    const r = n / maxN; // 0~1
+    if (r >= 0.75) return "#10b981";
+    if (r >= 0.5) return "#34d399";
+    if (r >= 0.3) return "#6ee7b7";
+    if (r >= 0.15) return "#a7f3d0";
+    return "#cbd5e1";
+  }
+  getChart(chartId).setOption({
+    tooltip: { trigger: "axis", formatter: p => `${p[0].axisValue} · ${p[0].data}次登录` },
+    grid: { top: 20, left: 44, right: 18, bottom: 26 },
+    xAxis: { type: "category", data: Array.from({ length: 24 }, (_, h) => h), axisLabel: { interval: 2, formatter: v => v + "点" }, axisLine: { lineStyle: { color: "#cbd5e1" } } },
+    yAxis: { type: "value", name: "次数", minInterval: 1, splitLine: { lineStyle: { color: "#eef2f8" } } },
+    series: [{ type: "bar", data: byHour, barMaxWidth: 20, itemStyle: { color: p => barColor(p.data), borderRadius: [3, 3, 0, 0] } }]
+  }, true);
+  const buckets = [{ name: "早上 6-12点", n: 0 }, { name: "下午 12-18点", n: 0 }, { name: "晚上 18-24点", n: 0 }, { name: "深夜 0-6点", n: 0 }];
+  byHour.forEach((n, h) => { if (h >= 6 && h < 12) buckets[0].n += n; else if (h >= 12 && h < 18) buckets[1].n += n; else if (h >= 18) buckets[2].n += n; else buckets[3].n += n; });
+  const tot = buckets.reduce((a, b) => a + b.n, 0) || 1;
+  let peakH = 0, peakN = -1; byHour.forEach((n, h) => { if (n > peakN) { peakN = n; peakH = h; } });
+  const peakHtml = `<div class="peak-bar"><span class="lbl">⏰ 登录高峰</span><span class="val">${peakN > 0 ? peakH + "点 · " + peakN + "次" : "暂无数据"}</span></div>`;
+  const gridHtml = `<div class="hour-grid">` + buckets.map(b =>
+    `<div class="hour-cell"><div class="lbl">${b.name}</div><div class="val">${b.n}次</div><div class="pct">${Math.round(b.n / tot * 100)}%</div></div>`
+  ).join("") + `</div>`;
+  document.getElementById(summaryId).innerHTML = peakHtml + gridHtml;
+}
+
+/* ---------- 团队视角 ---------- */
+function teamSalesNames() { return teamScope === "noadmin" ? SALES_NAMES.filter(n => !isAdmin(n)) : SALES_NAMES.slice(); }
+function teamRows(rows) { return teamScope === "noadmin" ? rows.filter(s => !isAdmin(s.rtx)) : rows; }
+function renderTeam() {
+  const dates = getDateRange();
+  const rows = teamRows(rowsInWindow());
+  const agg = aggregate(rows);
+  const activeUsers = new Set(rows.map(s => s.rtx).filter(Boolean)).size;
+  document.getElementById("tUsers").textContent = activeUsers;
+  const avgSessionsPerDay = activeUsers && dates.length ? rows.length / (activeUsers * dates.length) : 0;
+  document.getElementById("tSessions").textContent = formatCountPerDay(avgSessionsPerDay);
+  document.getElementById("tAvg").textContent = formatHourPerDay(agg.avgPerPerson);
+  const calendarAvgSec = activeUsers && dates.length ? agg.cappedTotalSec / (activeUsers * dates.length) : 0;
+  document.getElementById("tTotal").textContent = formatHourPerDay(calendarAvgSec);
+  document.getElementById("tRange").textContent = rangeLabel();
+  renderTrend("tTrend", dates, agg.byDate);
+  renderTeamRanking(agg);
+  renderTeamHeatmap(dates);
+  renderHour("tHour", "tHourSummary", rows);
+}
+function renderTeamRanking(agg) {
+  const sales = teamSalesNames().map(n => agg.byRtx[n] || { rtx: n, avgSec: 0, loginDays: 0 }).sort((a, b) => b.avgSec - a.avgSec);
+  const maxMin = Math.max(60, ...sales.map(s => s.avgSec / 60));
+  document.getElementById("tRanking").innerHTML = sales.map(s => {
+    const min = s.avgSec / 60;
+    const cls = min <= 0 ? "warn" : min < 30 ? "warn" : min <= 60 ? "good" : "danger";
+    const pct = Math.min(100, Math.round(min / maxMin * 100));
+    return `<div class="rank-row" onclick="gotoPerson('${s.rtx}')"><div class="name" style="color:${COLORS[s.rtx] || "#2563eb"}">${nameLabel(s.rtx)}</div><div class="bar-wrap"><span class="bar ${cls}" style="width:${pct}%"></span></div><div class="min-text">${formatHourPerDay(s.avgSec)}</div></div>`;
+  }).join("");
+}
+function cellSec(date, rtx) {
+  return allRows().filter(s => s.date === date && s.rtx === rtx).reduce((a, s) => a + sessionSec(s), 0); // 不封顶
+}
+function renderTeamHeatmap(dates) {
+  // 暖色分档(2026-06-14)：不封顶，浅黄→橙→红，时长越高越红
+  function color(min) {
+    if (min <= 0) return "#f8fafc";
+    if (min < 10) return "#fef3c7";
+    if (min < 20) return "#fde68a";
+    if (min < 30) return "#fcd34d";
+    if (min < 45) return "#fbbf24";
+    if (min < 60) return "#f59e0b";
+    if (min < 90) return "#f97316";
+    if (min < 120) return "#ea580c";
+    return "#dc2626";
+  }
+  function textColor(min) { return min >= 45 ? "#ffffff" : "#7c2d12"; }
+  const sales = teamSalesNames();
+  // 列少(≤10)时撑满容器，列多时固定宽度触发横向滚动，避免溢出/塌缩
+  const many = dates.length > 10;
+  const colDef = many ? "62px" : "minmax(56px,1fr)";
+  const gridW = many ? "width:max-content;" : "width:100%;";
+  let html = `<div class="heat-grid" style="${gridW}grid-template-columns:96px repeat(${dates.length}, ${colDef});">`;
+  html += `<div class="heat-head">销售</div>` + dates.map(d => `<div class="heat-head">${d.slice(5)}</div>`).join("");
+  sales.forEach(s => {
+    html += `<div class="heat-date" style="color:${COLORS[s] || "#1f2937"}">${nameLabel(s)}</div>`;
+    html += dates.map(d => { const sec = cellSec(d, s); const m = Math.round(sec / 60); return `<div class="heat-cell" style="background:${color(m)};color:${textColor(m)}">${sec > 0 ? formatMin(sec) : "-"}</div>`; }).join("");
+  });
+  html += "</div>";
+  document.getElementById("tHeatmap").innerHTML = html;
+}
+
+/* ---------- 个人视角 ---------- */
+function renderPerson() {
+  if (!currentSale) currentSale = SALES_NAMES[0];
+  const dates = getDateRange();
+  const rows = rowsInWindow().filter(s => s.rtx === currentSale);
+  const agg = aggregate(rows);
+  const g = agg.byRtx[currentSale] || { avgSec: 0, loginDays: 0, sessions: 0 };
+  const c = COLORS[currentSale] || "#2563eb";
+  document.getElementById("pAvatar").style.background = c;
+  document.getElementById("pAvatar").textContent = currentSale.slice(0, 1).toUpperCase();
+  document.getElementById("pName").textContent = nameLabel(currentSale);
+  document.getElementById("pRangeText").textContent = "时间窗口：" + rangeLabel();
+  document.getElementById("pAvg").textContent = formatHourPerDay(g.avgSec);
+  document.getElementById("pDays").textContent = g.loginDays || 0;
+  const personAvgSessionsPerDay = dates.length ? rows.length / dates.length : 0;
+  document.getElementById("pSessions").textContent = formatCountPerDay(personAvgSessionsPerDay);
+  const byHour = hourStats(rows); let peakH = 0, peakV = -1;
+  byHour.forEach((sec, h) => { if (sec > peakV) { peakV = sec; peakH = h; } });
+  document.getElementById("pPeak").textContent = peakV > 0 ? peakH + "点" : "-";
+  renderTrend("pTrend", dates, agg.byDate);
+  renderHour("pHour", "pHourSummary", rows);
+  renderPersonTable(rows);
+}
+function renderPersonTable(rows) {  if (!rows.length) { document.getElementById("pTable").innerHTML = `<div class="empty">该销售在当前窗口暂无访问记录</div>`; return; }
+  const sorted = rows.slice().sort((a, b) => (b.loginTime || 0) - (a.loginTime || 0));
+  const now = Date.now();
+  let html = `<table><thead><tr><th>日期</th><th>登录</th><th>最近心跳</th><th>时长</th><th>状态</th><th>设备</th></tr></thead><tbody>`;
+  sorted.forEach(s => {
+    const sec = sessionSec(s), min = Math.round(sec / 60), status = bucketStatus(min);
+    const online = s.lastActiveTime && (now - toNum(s.lastActiveTime)) < 30 * 60 * 1000;
+    const device = ((s.deviceInfo || "").match(/(Windows|Mac|iPhone|iPad|Android)/) || ["PC"])[0];
+    html += `<tr><td>${s.date || "-"}</td><td>${formatTime(s.loginTime)}</td><td>${formatTime(s.lastActiveTime)}</td><td><strong>${formatDuration(sec)}</strong></td><td><span class="badge ${status.cls}">${status.text}</span> <span class="badge ${online ? "online" : "offline"}">${online ? "在线" : "离线"}</span></td><td>${device}</td></tr>`;
+  });
+  html += "</tbody></table>";
+  document.getElementById("pTable").innerHTML = html;
+}
+
+/* ---------- 视角/交互 ---------- */
+function switchScope(s) {
+  teamScope = s;
+  document.querySelectorAll(".scope-tab").forEach(b => b.classList.toggle("active", b.dataset.scope === s));
+  loadAll();
+}
+function switchView(v) {
+  currentView = v;
+  document.querySelectorAll(".view-tab").forEach(b => b.classList.toggle("active", b.dataset.view === v));
+  document.getElementById("teamView").classList.toggle("hidden", v !== "team");
+  document.getElementById("personView").classList.toggle("hidden", v !== "person");
+  document.getElementById("saleSelect").classList.toggle("hidden", v !== "person");
+  loadAll();
+}
+function gotoPerson(rtx) { currentSale = rtx; document.getElementById("saleSelect").value = rtx; switchView("person"); }
+function onSaleChange() { currentSale = document.getElementById("saleSelect").value; loadAll(); }
+function togglePTable() {
+  pTableOpen = !pTableOpen;
+  document.getElementById("pTable").classList.toggle("hidden", !pTableOpen);
+  document.getElementById("pTableFoldBtn").textContent = pTableOpen ? "收起 ▴" : "展开 ▾";
+}
+function selectRange(range) {
+  currentRange = range;
+  document.querySelectorAll(".tw-btn").forEach(b => b.classList.toggle("active", b.dataset.range === range));
+  document.getElementById("customRange").style.display = range === "custom" ? "flex" : "none";
+  if (range !== "custom") loadAll();
+}
+function applyCustomRange() {
+  customStart = document.getElementById("startDate").value;
+  customEnd = document.getElementById("endDate").value;
+  if (!customStart || !customEnd || customStart > customEnd) return alert("请选择正确的起止日期");
+  loadAll();
+}
+function loadAll() {
+  const all = allRows(), d = uniqueDates();
+  document.getElementById("dataPill").textContent = `数据 ${all.length} 条 · ${d[0] || "-"} ~ ${d[d.length - 1] || "-"}`;
+  if (currentView === "team") renderTeam(); else renderPerson();
+  setTimeout(() => Object.values(charts).forEach(c => c.resize()), 30);
+}
+function initSelect() {
+  document.getElementById("saleSelect").innerHTML = SALES_NAMES.map(n => `<option value="${n}">${nameLabel(n)}</option>`).join("");
+}
+window.addEventListener("resize", () => Object.values(charts).forEach(c => c.resize()));
+initSelect();
+loadAll();
+</script>
+</body>
+</html>
